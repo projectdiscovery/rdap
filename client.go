@@ -86,8 +86,8 @@ type Client struct {
 	// This field is ignored.
 	ServiceProviderExperiment bool
 
-	// mu guards lazy initialisation and the bootstrap Verbose swap, so one
-	// Client can be shared by many goroutines.
+	// mu guards lazy initialisation, so one Client can be shared by many
+	// goroutines.
 	mu sync.Mutex
 }
 
@@ -115,14 +115,14 @@ func (c *Client) Do(req *Request) (*Response, error) {
 		c.HTTP = &http.Client{}
 	}
 
-	// Init Bootstrap client?
-	if c.Bootstrap == nil {
-		c.Bootstrap = &bootstrap.Client{}
-	}
-
 	// Init Verbose callback?
 	if c.Verbose == nil {
 		c.Verbose = func(text string) {}
+	}
+
+	// Init Bootstrap client?
+	if c.Bootstrap == nil {
+		c.Bootstrap = &bootstrap.Client{Verbose: c.Verbose}
 	}
 	c.mu.Unlock()
 
@@ -161,14 +161,7 @@ func (c *Client) Do(req *Request) (*Response, error) {
 		var answer *bootstrap.Answer
 		var err error
 
-		// The Verbose swap writes to the shared bootstrap client, so it and
-		// the lookup run under the lock.
-		c.mu.Lock()
-		origBootstrapVerbose := c.Bootstrap.Verbose
-		c.Bootstrap.Verbose = c.Verbose
 		answer, err = c.Bootstrap.Lookup(question)
-		c.Bootstrap.Verbose = origBootstrapVerbose
-		c.mu.Unlock()
 		resp.BootstrapAnswer = answer
 
 		if err != nil {

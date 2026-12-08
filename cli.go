@@ -352,7 +352,7 @@ func RunCLI(args []string, stdout io.Writer, stderr io.Writer, options CLIOption
 	// certificate verification.
 	tlsConfig := &tls.Config{InsecureSkipVerify: *insecureFlag} //nolint:gosec // opt-in via --insecure flag
 
-	bs := &bootstrap.Client{}
+	bs := &bootstrap.Client{Verbose: verbose}
 
 	// Custom bootstrap cache type/directory?
 	if *cacheDirFlag == "" {

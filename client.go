@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/projectdiscovery/rdap/bootstrap"
@@ -84,6 +85,10 @@ type Client struct {
 	// Service Provider support is now always enabled.
 	// This field is ignored.
 	ServiceProviderExperiment bool
+
+	// mu guards lazy initialisation, so one Client can be shared by many
+	// goroutines.
+	mu sync.Mutex
 }
 
 // Do runs the RDAP request req and returns its Response.
@@ -104,20 +109,22 @@ func (c *Client) Do(req *Request) (*Response, error) {
 		}
 	}
 
+	c.mu.Lock()
 	// Init HTTP client?
 	if c.HTTP == nil {
 		c.HTTP = &http.Client{}
-	}
-
-	// Init Bootstrap client?
-	if c.Bootstrap == nil {
-		c.Bootstrap = &bootstrap.Client{}
 	}
 
 	// Init Verbose callback?
 	if c.Verbose == nil {
 		c.Verbose = func(text string) {}
 	}
+
+	// Init Bootstrap client?
+	if c.Bootstrap == nil {
+		c.Bootstrap = &bootstrap.Client{Verbose: c.Verbose}
+	}
+	c.mu.Unlock()
 
 	c.Verbose("")
 	c.Verbose("client: Running...")
@@ -144,12 +151,6 @@ func (c *Client) Do(req *Request) (*Response, error) {
 					req.Type),
 			}
 		}
-
-		origBootstrapVerbose := c.Bootstrap.Verbose
-		c.Bootstrap.Verbose = c.Verbose
-		defer func() {
-			c.Bootstrap.Verbose = origBootstrapVerbose
-		}()
 
 		question := &bootstrap.Question{
 			RegistryType: *bootstrapType,
